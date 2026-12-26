@@ -1,51 +1,30 @@
-# Retail retention · Predicting declining purchase activity
+# Retail retention | Six signals of declining activity
 
-E-commerce book: **1 300** customers, four tables (profile, revenue by period, time on site, 3-month profit). Target is purchase activity: **«Снизилась»** vs **«Прежний уровень»** — **38.3% / 61.7%**. The retain team wants who is slipping **and** still worth a coupon.
+[Read the study and try the model](https://danlikendy.github.io/retail-retention-ml-project/) · [Model artifact](docs/model.json) · [Training code](scripts/benchmark.mjs)
 
-Live write-up: **[danlikendy.github.io/retail-retention-ml-project](https://danlikendy.github.io/retail-retention-ml-project/)**
+On a held-out subset of 261 customer profiles, the model flagged 90 customers, including 81 of 100 recorded declines. It missed 19 and produced 9 false alarms.
 
-F1 on the decline class is the score I care about. Accuracy on a 62% majority is cheap.
+| Test metric | Logistic regression |
+|---|---:|
+| F1 for decline | 0.853 |
+| Precision / recall | 0.900 / 0.810 |
+| ROC-AUC | 0.917 |
+| Brier score | 0.099 |
 
----
+The always-positive baseline scores 0.554 F1. Results describe one stratified random split of an already explored dataset. No future observation window or causal campaign effect is established.
 
-## Problem
+## Reproduce the browser model
 
-The segmentation step combines predicted decline risk with historical profit. A high risk score alone does not show that a coupon changes customer behaviour.
+Run from the repository root with Node.js 20+ and no external packages.
 
-The earlier run produced NaN for all four CV scores because F1 used a numeric positive label with string targets. Its KNN result cannot establish a winner. The revised notebook scores `Снизилась` explicitly, fails on invalid scores and looks up the matching probability column. Re-run before quoting performance.
-
-## What I shipped
-
-| Piece | Choice |
-|---|---|
-| Target | decline = `Снизилась` |
-| Prep | `ColumnTransformer`: scale nums, OHE cats |
-| Models | kNN, tree, logreg, SVC — GridSearchCV, 5-fold |
-| Segments | 70th pct risk × 70th pct profit |
-| Explain | SHAP on the fitted pipeline |
-
-
-## Run
-
-```bash
-python -m venv .venv && source .venv/bin/activate
-pip install -r requirements.txt
-pytest tests/ -q
+```sh
+node scripts/benchmark.mjs --check
 ```
 
-Notebook (join → grids → SHAP → buckets): `notebooks/eda_and_training.ipynb`. CSVs sit in the **repo root**. Run the kernel with cwd = root, or the first cell also looks in `/datasets/`.
+The script reads the fixed column layout of `market_file.csv`. It checks unique customers and labels, shuffles each class using seed 42 and reserves disjoint fit/validation/test sets of 778/261/261. Only training rows determine means and standard deviations. The fit uses 1,200 full-batch gradient steps at 0.25 on logistic loss with an L2 penalty on slopes. Validation selects the highest threshold among F1 ties. The test labels enter only the final metrics after stratification.
 
-More: [docs/RUN.md](docs/RUN.md) · [docs/API.md](docs/API.md)
+Run without `--check` to regenerate the JSON. The static demo embeds a copy of that object for offline scoring. Refresh it when retraining.
 
-## Layout
+## Extended analysis
 
-```
-src/           decline flag, risk×profit segments
-tests/
-notebooks/     full training path
-market_*.csv, money.csv
-```
-
----
-
-Artem Tsygantsov · [tsygantsov.ru](https://tsygantsov.ru) · MIT
+The [exploratory notebook](notebooks/eda_and_training.ipynb) uses additional tables and a separate model comparison. The earlier string-label scorer returned undefined scores. Its historical KNN results do not establish a winner. The corrected comparison and SHAP analysis require a fresh run. See [Python setup](docs/RUN.md) and [helpers](docs/API.md).
