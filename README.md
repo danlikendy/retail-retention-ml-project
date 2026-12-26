@@ -1,53 +1,30 @@
-# Who is cooling off
+# Retail retention | Six signals of declining activity
 
-E-commerce book: **1 300** customers, four tables (profile, revenue by period, time on site, 3-month profit). Target is purchase activity: **«Снизилась»** vs **«Прежний уровень»** — **38.3% / 61.7%**. The retain team wants who is slipping **and** still worth a coupon.
+[Read the study and try the model](https://danlikendy.github.io/retail-retention-ml-project/) · [Model artifact](docs/model.json) · [Training code](scripts/benchmark.mjs)
 
-Live write-up: **[danlikendy.github.io/retail-retention-ml-project](https://danlikendy.github.io/retail-retention-ml-project/)**
+On a held-out subset of 261 customer profiles, the model flagged 90 customers, including 81 of 100 recorded declines. It missed 19 and produced 9 false alarms.
 
-F1 on the decline class is the score I care about. Accuracy on a 62% majority is cheap.
+| Test metric | Logistic regression |
+|---|---:|
+| F1 for decline | 0.853 |
+| Precision / recall | 0.900 / 0.810 |
+| ROC-AUC | 0.917 |
+| Brier score | 0.099 |
 
----
+The always-positive baseline scores 0.554 F1. Results describe one stratified random split of an already explored dataset. No future observation window or causal campaign effect is established.
 
-## Problem
+## Reproduce the browser model
 
-People who still buy on promo, browse few pages, and sat through last month are the ones who drop. After the join you have one row per id. I cut **risk × profit** at the 70th percentile of each — four buckets. The only bucket you actually call is high risk, high profit.
+Run from the repository root with Node.js 20+ and no external packages.
 
-`GridSearchCV(scoring="f1")` on a **string** target without `pos_label` returns **NaN**. The notebook run that is in git has CV F1 as `nan` for every model, then picks KNN by accident. I do not quote the conclusions cell (LogReg F1 0.845 / AUC 0.906) — that text does not match the printed test cell.
-
-## What I shipped
-
-| Piece | Choice |
-|---|---|
-| Target | decline = `Снизилась` |
-| Prep | `ColumnTransformer`: scale nums, OHE cats |
-| Models | kNN, tree, logreg, SVC — GridSearchCV, 5-fold |
-| Hold-out (printed) | **F1 0.794**, **ROC-AUC 0.884**, acc 0.846, rec 0.770 |
-| Segments | 70th pct risk × 70th pct profit |
-| Explain | SHAP on the fitted pipeline |
-
-Pages per visit, category breadth, last-month time on site, promo share, 6-month marketing intensity — that is the SHAP order in the notebook.
-
-## Run
-
-```bash
-python -m venv .venv && source .venv/bin/activate
-pip install -r requirements.txt
-pytest tests/ -q
+```sh
+node scripts/benchmark.mjs --check
 ```
 
-Notebook (join → grids → SHAP → buckets): `notebooks/eda_and_training.ipynb`. CSVs sit in the **repo root**. Run the kernel with cwd = root, or the first cell also looks in `/datasets/`.
+The script reads the fixed column layout of `market_file.csv`. It checks unique customers and labels, shuffles each class using seed 42 and reserves disjoint fit/validation/test sets of 778/261/261. Only training rows determine means and standard deviations. The fit uses 1,200 full-batch gradient steps at 0.25 on logistic loss with an L2 penalty on slopes. Validation selects the highest threshold among F1 ties. The test labels enter only the final metrics after stratification.
 
-More: [docs/RUN.md](docs/RUN.md) · [docs/API.md](docs/API.md)
+Run without `--check` to regenerate the JSON. The static demo embeds a copy of that object for offline scoring. Refresh it when retraining.
 
-## Layout
+## Extended analysis
 
-```
-src/           decline flag, risk×profit segments
-tests/
-notebooks/     full training path
-market_*.csv, money.csv
-```
-
----
-
-Artem Tsygantsov · [tsygantsov.ru](https://tsygantsov.ru) · MIT
+The [exploratory notebook](notebooks/eda_and_training.ipynb) uses additional tables and a separate model comparison. The earlier string-label scorer returned undefined scores. Its historical KNN results do not establish a winner. The corrected comparison and SHAP analysis require a fresh run. See [Python setup](docs/RUN.md) and [helpers](docs/API.md).
