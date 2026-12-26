@@ -1,4 +1,4 @@
-# Who is cooling off
+# Retail retention · Predicting declining purchase activity
 
 E-commerce book: **1 300** customers, four tables (profile, revenue by period, time on site, 3-month profit). Target is purchase activity: **«Снизилась»** vs **«Прежний уровень»** — **38.3% / 61.7%**. The retain team wants who is slipping **and** still worth a coupon.
 
@@ -10,9 +10,9 @@ F1 on the decline class is the score I care about. Accuracy on a 62% majority is
 
 ## Problem
 
-People who still buy on promo, browse few pages, and sat through last month are the ones who drop. After the join you have one row per id. I cut **risk × profit** at the 70th percentile of each — four buckets. The only bucket you actually call is high risk, high profit.
+The segmentation step combines predicted decline risk with historical profit. A high risk score alone does not show that a coupon changes customer behaviour.
 
-`GridSearchCV(scoring="f1")` on a **string** target without `pos_label` returns **NaN**. The notebook run that is in git has CV F1 as `nan` for every model, then picks KNN by accident. I do not quote the conclusions cell (LogReg F1 0.845 / AUC 0.906) — that text does not match the printed test cell.
+The earlier run produced NaN for all four CV scores because F1 used a numeric positive label with string targets. Its KNN result cannot establish a winner. The revised notebook scores `Снизилась` explicitly, fails on invalid scores and looks up the matching probability column. Re-run before quoting performance.
 
 ## What I shipped
 
@@ -21,11 +21,9 @@ People who still buy on promo, browse few pages, and sat through last month are 
 | Target | decline = `Снизилась` |
 | Prep | `ColumnTransformer`: scale nums, OHE cats |
 | Models | kNN, tree, logreg, SVC — GridSearchCV, 5-fold |
-| Hold-out (printed) | **F1 0.794**, **ROC-AUC 0.884**, acc 0.846, rec 0.770 |
 | Segments | 70th pct risk × 70th pct profit |
 | Explain | SHAP on the fitted pipeline |
 
-Pages per visit, category breadth, last-month time on site, promo share, 6-month marketing intensity — that is the SHAP order in the notebook.
 
 ## Run
 
