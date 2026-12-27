@@ -31,3 +31,18 @@ def test_segments_quantile_cut():
     seg2 = assign_segment(prob, profit2, q=0.7)
     assert (seg2 == "high risk, low profit").sum() == 3
     assert (seg2 == "low risk, high profit").sum() == 3
+
+
+@pytest.mark.parametrize("unknown", [None, "", "unlabelled"])
+def test_unknown_activity_is_not_retention(unknown):
+    with pytest.raises(ValueError):
+        decline_flag(pd.Series([unknown]))
+
+
+def test_segments_require_matched_customers():
+    scores = pd.Series([0.2, 0.9], index=["a", "b"])
+    profit = pd.Series([10, 5], index=["b", "a"])
+    assert assign_segment(scores, profit)["b"] == "high risk, high profit"
+    for bad in [profit.iloc[:1], profit.rename(index={"a": "b"}), profit * float("inf")]:
+        with pytest.raises(ValueError):
+            assign_segment(scores, bad)
