@@ -41,14 +41,22 @@ main{padding:36px 18px 24px}body{font-size:17px}
 dl{display:block;padding:10px 0}dl div{display:flex;align-items:baseline;justify-content:space-between;gap:12px;padding:4px 0}dd{font-size:1.05rem;margin:0;text-align:right}
 form{padding:16px}input{height:36px}footer{padding-inline:8px}footer span{margin:0;width:100%}
 }
-</style></head><body>
-<main id="study"><header><small>Applied machine learning · Retail</small><h1>Can six signals flag a drop in shopping activity?</h1><p>A model flagged 90 of 261 customers. Of those, 81 had reduced their purchase activity. Here is what it missed.</p></header>
-<dl><div><dt>Test ROC-AUC</dt><dd>0.917</dd></div><div><dt>Decline F1</dt><dd>0.853</dd></div><div><dt>Recall</dt><dd>81%</dd></div></dl>
-<h2>One row per customer</h2><p>The experiment uses 1,300 customer profiles. The label records whether purchase activity fell. Identifiers, profit and the revenue history are excluded. A stratified split reserves 778 profiles for fitting, 261 for choosing a cutoff and 261 for testing.</p>
-<h2>Where the errors land</h2><p>Of the 100 declines, 81 were flagged and 19 went undetected. Among 161 stable customers, 9 triggered a false alarm and 152 were correctly left out.</p>
+figure{margin:24px 0}figcaption{margin-bottom:14px;font:500 .875rem system-ui,sans-serif}</style></head><body>
+<main id="study"><header><small>Applied machine learning · Retail</small><h1>Can six signals flag a drop in shopping activity?</h1><p>Across 1,300 customers, logistic regression detected 364 of 498 declines. It missed 134 and raised 56 false alarms. The original test split gave the highest F1 of the five.</p></header>
+<dl><div><dt>Pooled F1</dt><dd>0.793</dd></div><div><dt>Precision</dt><dd>86.7%</dd></div><div><dt>Recall</dt><dd>73.1%</dd></div></dl>
+<h2>How much does the split matter?</h2>
+<p>Each customer appears in exactly one test fold. For each run, three folds determine scaling and model weights. The next fold after the test fold selects the cutoff by validation F1. The label records whether purchase activity fell. Identifiers, profit and revenue history are excluded.</p>
+<figure><figcaption>F1 for declining activity by test fold</figcaption>
+<label>Fold 1<b>0.853</b><progress value="0.85263" max="1"></progress></label>
+<label>Fold 2<b>0.806</b><progress value="0.80628" max="1"></progress></label>
+<label>Fold 3<b>0.758</b><progress value="0.75824" max="1"></progress></label>
+<label>Fold 4<b>0.734</b><progress value="0.73446" max="1"></progress></label>
+<label>Fold 5<b>0.809</b><progress value="0.80899" max="1"></progress></label></figure>
+<p>Counting all five sets of decisions together gives F1 of 0.793. Flagging every customer would score 0.554. The training sets overlap, so the range across folds is descriptive.</p>
+<h2>Inside the first fold</h2><p>The interactive model below uses the original split of 778 training, 261 validation and 261 test customers.</p><p>Of the 100 declines, 81 were flagged and 19 went undetected. Among 161 stable customers, 9 triggered a false alarm and 152 were correctly left out.</p>
 <label>Declines detected · 81 of 100<progress value="81" max="100"></progress></label><label>False alarms · 9 of 161<progress value="9" max="161"></progress></label>
 <p>Flagging everyone gives F1 of 0.554. Logistic regression reached 0.853 at a cutoff of 0.4864 selected on validation F1. Its mean squared probability error (Brier score) was 0.099.</p>
-<h2>Try the fitted model</h2><p>Move a slider to score a hypothetical customer using the same coefficients and scaling as the reported test.</p>
+<h2>Try the fitted model</h2><p>Move a slider to score a hypothetical customer using the same coefficients and scaling as the first fold.</p>
 <form id="lab"><div id="inputs"></div><output aria-live="polite" id="result"></output><button type="reset">Reset inputs</button></form>
 <small>All calculations run in your browser. Inputs stay on this device.</small>
 <h2>Interpretation and limits</h2><p>The split checks classification within this dataset. The timing of features relative to the label is uncertain. Future performance and the effect of a coupon require separate studies. The dataset has been explored previously. <a href="model.json">Download coefficients and metrics</a>.</p>
