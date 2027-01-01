@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Can six signals flag a drop in shopping activity? · Artem Tsygantsov</title><meta name="description" content="A model flagged 90 of 261 customers. Of those, 81 had reduced their purchase activity. Here is what it missed.">
+<title>Does tuning the cutoff catch more declines? · Retail retention</title><meta name="description" content="Compare five logistic models on a single profile and trace which errors changed when the threshold moved.">
 <meta name="color-scheme" content="light">
 <style>
 :root{color-scheme:only light;background:#fff;color:#161616;--rule:#e2e2e2;--muted:#575757}
@@ -41,28 +41,347 @@ main{padding:36px 18px 24px}body{font-size:17px}
 dl{display:block;padding:10px 0}dl div{display:flex;align-items:baseline;justify-content:space-between;gap:12px;padding:4px 0}dd{font-size:1.05rem;margin:0;text-align:right}
 form{padding:16px}input{height:36px}footer{padding-inline:8px}footer span{margin:0;width:100%}
 }
-figure{margin:24px 0}figcaption{margin-bottom:14px;font:500 .875rem system-ui,sans-serif}</style></head><body>
-<main id="study"><header><small>Applied machine learning · Retail</small><h1>Can six signals flag a drop in shopping activity?</h1><p>Across 1,300 customers, logistic regression detected 364 of 498 declines. It missed 134 and raised 56 false alarms. The original test split gave the highest F1 of the five.</p></header>
-<dl><div><dt>Pooled F1</dt><dd>0.793</dd></div><div><dt>Precision</dt><dd>86.7%</dd></div><div><dt>Recall</dt><dd>73.1%</dd></div></dl>
-<h2>How much does the split matter?</h2>
-<p>Each customer appears in exactly one test fold. For each run, three folds determine scaling and model weights. The next fold after the test fold selects the cutoff by validation F1. The label records whether purchase activity fell. Identifiers, profit and revenue history are excluded.</p>
-<figure><figcaption>F1 for declining activity by test fold</figcaption>
-<label>Fold 1<b>0.853</b><progress value="0.85263" max="1"></progress></label>
-<label>Fold 2<b>0.806</b><progress value="0.80628" max="1"></progress></label>
-<label>Fold 3<b>0.758</b><progress value="0.75824" max="1"></progress></label>
-<label>Fold 4<b>0.734</b><progress value="0.73446" max="1"></progress></label>
-<label>Fold 5<b>0.809</b><progress value="0.80899" max="1"></progress></label></figure>
-<p>Counting all five sets of decisions together gives F1 of 0.793. Flagging every customer would score 0.554. The training sets overlap, so the range across folds is descriptive.</p>
-<h2>Inside the first fold</h2><p>The interactive model below uses the original split of 778 training, 261 validation and 261 test customers.</p><p>Of the 100 declines, 81 were flagged and 19 went undetected. Among 161 stable customers, 9 triggered a false alarm and 152 were correctly left out.</p>
-<label>Declines detected · 81 of 100<progress value="81" max="100"></progress></label><label>False alarms · 9 of 161<progress value="9" max="161"></progress></label>
-<p>Flagging everyone gives F1 of 0.554. Logistic regression reached 0.853 at a cutoff of 0.4864 selected on validation F1. Its mean squared probability error (Brier score) was 0.099.</p>
-<h2>Try the fitted model</h2><p>Move a slider to score a hypothetical customer using the same coefficients and scaling as the first fold.</p>
-<form id="lab"><div id="inputs"></div><output aria-live="polite" id="result"></output><button type="reset">Reset inputs</button></form>
-<small>All calculations run in your browser. Inputs stay on this device.</small>
-<h2>Interpretation and limits</h2><p>The split checks classification within this dataset. The timing of features relative to the label is uncertain. Future performance and the effect of a coupon require separate studies. The dataset has been explored previously. <a href="model.json">Download coefficients and metrics</a>.</p>
-</main><footer><a href="https://danlikendy.github.io/danlikendy/">All studies</a><a href="https://github.com/danlikendy/retail-retention-ml-project#readme">Project README</a><a href="https://github.com/danlikendy/retail-retention-ml-project/blob/main/docs/index.html">Page source</a><span>© 2026 Artem Tsygantsov</span></footer>
+figure{margin:24px 0}figcaption{margin-bottom:14px;font:500 .875rem system-ui,sans-serif}
+table{width:100%;border-collapse:collapse;font: .93rem/1.55 system-ui,sans-serif;font-variant-numeric:tabular-nums;margin:16px 0 22px}
+th,td{padding:9px 4px;border-bottom:1px solid var(--rule);text-align:right}
+th:first-child{text-align:left}
+tbody th{font-weight:500}
+form{border:0;border-block:1px solid var(--rule);border-radius:0;padding:18px 0}
+button{min-height:44px;margin:0 6px 14px 0;font-size:.9rem}
+button:first-of-type{color:white;background:#161616}
+button:first-of-type:hover{background:#404040}
+output{font-size:1rem;padding:15px 0 0}
+td[data-flag="true"]{color:#135345;font-weight:650}
+@media(max-width:480px){table{font-size:.82rem}th,td{padding:8px 2px}button{padding:9px 10px}}
+</style></head><body>
+<main><header><small>Retail retention · Logistic regression</small>
+<h1>Does tuning the cutoff catch more declines?</h1>
+<p>Across 1,300 customers, tuning the cutoff caught six declines that a fixed threshold missed. It also missed eleven that the fixed rule caught. The two F1 scores were less than 0.001 apart.</p></header>
+<h2>What changed for the same customers?</h2>
+<p>Each model scored its held-out customers once. We applied two rules to the same scores. One flags scores of 0.5 or higher. The other uses the threshold that maximized F1 on a separate validation fold.</p>
+<table aria-label="Pooled out-of-fold decisions"><thead><tr><th>Outcome</th><th>Fixed 0.5</th><th>Tuned</th></tr></thead>
+<tbody>
+<tr><th>Declines caught</th><td>369</td><td>364</td></tr>
+<tr><th>Declines missed</th><td>129</td><td>134</td></tr>
+<tr><th>False alarms</th><td>63</td><td>56</td></tr>
+<tr><th>F1</th><td>0.7935</td><td>0.7930</td></tr>
+</tbody></table>
+<p>Among customers whose activity stayed stable, tuning avoided eleven false alarms and added four. In total, 32 decisions changed. Whether seven fewer false alarms justify five more missed declines depends on the cost of each error.</p>
+<h2>Try the same profile in five models</h2>
+<p>Start with eight pages per visit, then try six. The five scores move just above 0.5. Only three clear their own validation cutoffs. Edit any of the six signals to see where the decisions diverge.</p>
+<form id="lab"><div id="inputs"></div>
+<button type="button" id="sample">Try six pages</button><button type="reset">Reset example</button>
+<output aria-live="polite" id="result"></output>
+<table aria-label="Model scores and decisions for this profile"><thead><tr><th>Fold</th><th>Score</th><th>Cutoff</th><th>Fixed</th><th>Tuned</th></tr></thead><tbody id="scores"></tbody></table>
+<small>Flag means the score meets or exceeds the cutoff before rounding. This hypothetical profile stays in your browser.</small></form>
+<h2>How the comparison works</h2>
+<p>Each of the five folds serves once as the test set. The following fold selects the cutoff and the remaining three fit the scaling and regression weights. Each of the 498 declines and 802 stable cases contributes exactly one test decision to each rule.</p>
+<table aria-label="Held-out F1 by fold"><thead><tr><th>Test fold</th><th>Cutoff</th><th>Fixed F1</th><th>Tuned F1</th></tr></thead><tbody id="folds"></tbody></table>
+<p>The first split gave the highest tuned F1. Tuning helped in two folds and hurt in three. The fits share training data, so their agreement on a profile cannot be read as a confidence level.</p>
+<h2>What the label tells us</h2>
+<p>Declining activity is a recorded category. The timing of the features relative to that label is uncertain. Testing future performance would require a later observation window. Testing the effect of an offer would require an intervention study.</p>
+<p><a href="folds.json">Download the five fits and paired counts</a> · <a href="https://github.com/danlikendy/retail-retention-ml-project/blob/main/scripts/benchmark.mjs">Reproduce the comparison</a></p>
+</main><footer><a href="https://github.com/danlikendy/retail-retention-ml-project">Repository</a><a href="https://github.com/danlikendy/retail-retention-ml-project/blob/main/docs/index.html">Page source</a></footer>
+<script type="application/json" id="report">
+{
+  "changes": {
+    "gained": 6,
+    "missed": 11,
+    "addedAlarms": 4,
+    "avoidedAlarms": 11
+  },
+  "folds": [
+    {
+      "mu": [
+        8.137532133676093,
+        3.2647814910025708,
+        0.31233933161953686,
+        4.269794344473011,
+        2.8766066838046274,
+        4.210796915167095
+      ],
+      "sd": [
+        3.916264296917654,
+        1.344060060349644,
+        0.24584972110659528,
+        0.9783913184926014,
+        1.9505961917834405,
+        1.9437558407694084
+      ],
+      "w": [
+        -0.6194934665097339,
+        -0.9733492769943811,
+        -0.5611457009686696,
+        0.6639174543223025,
+        -0.6189373960843175,
+        0.5355140464458956,
+        -0.15201694387998893
+      ],
+      "threshold": 0.48644262387909226,
+      "split": [
+        778,
+        261,
+        261
+      ],
+      "auc": 0.9173291925465835,
+      "brier": 0.09910220389291154,
+      "tp": 81,
+      "tn": 152,
+      "fp": 9,
+      "fn": 19,
+      "f1": 0.8526315789473684,
+      "precision": 0.9,
+      "recall": 0.81,
+      "allPositiveF1": 0.554016620498615,
+      "fixed": {
+        "tp": 79,
+        "tn": 152,
+        "fp": 9,
+        "fn": 21,
+        "f1": 0.8404255319148937,
+        "precision": 0.8977272727272727,
+        "recall": 0.79
+      }
+    },
+    {
+      "mu": [
+        8.13607188703466,
+        3.238767650834403,
+        0.3242618741976893,
+        4.251989730423621,
+        2.8369704749679077,
+        4.13607188703466
+      ],
+      "sd": [
+        4.02584340504176,
+        1.3394331455527735,
+        0.25564951782898404,
+        1.0029509834080537,
+        1.974905223614662,
+        1.956384623702411
+      ],
+      "w": [
+        -0.6659421216841365,
+        -1.1662911221429302,
+        -0.6225862671865389,
+        0.7100510679989597,
+        -0.5363414253435579,
+        0.6477268582702489,
+        -0.19418553653098172
+      ],
+      "threshold": 0.4429773450458489,
+      "split": [
+        779,
+        260,
+        261
+      ],
+      "auc": 0.8904347826086954,
+      "brier": 0.11821170314822911,
+      "tp": 77,
+      "tn": 147,
+      "fp": 14,
+      "fn": 23,
+      "f1": 0.806282722513089,
+      "precision": 0.8461538461538461,
+      "recall": 0.77,
+      "allPositiveF1": 0.554016620498615,
+      "fixed": {
+        "tp": 73,
+        "tn": 151,
+        "fp": 10,
+        "fn": 27,
+        "f1": 0.7978142076502732,
+        "precision": 0.8795180722891566,
+        "recall": 0.73
+      }
+    },
+    {
+      "mu": [
+        8.21638924455826,
+        3.265044814340589,
+        0.32322663252240674,
+        4.237387964148535,
+        2.8476312419974392,
+        4.161331626120359
+      ],
+      "sd": [
+        4.007104800608506,
+        1.360752090864905,
+        0.2515266291679539,
+        1.0561255208586906,
+        2.024456145743984,
+        1.9915545807300086
+      ],
+      "w": [
+        -0.6903192154251151,
+        -1.1186467190841238,
+        -0.7848143431111237,
+        0.7592225789730088,
+        -0.6924857165790406,
+        0.5855497239340532,
+        -0.2158181664987341
+      ],
+      "threshold": 0.5066190393137594,
+      "split": [
+        781,
+        259,
+        260
+      ],
+      "auc": 0.8751875000000005,
+      "brier": 0.12551653452996372,
+      "tp": 69,
+      "tn": 147,
+      "fp": 13,
+      "fn": 31,
+      "f1": 0.7582417582417582,
+      "precision": 0.8414634146341463,
+      "recall": 0.69,
+      "allPositiveF1": 0.5555555555555556,
+      "fixed": {
+        "tp": 70,
+        "tn": 147,
+        "fp": 13,
+        "fn": 30,
+        "f1": 0.7650273224043715,
+        "precision": 0.8433734939759037,
+        "recall": 0.7
+      }
+    },
+    {
+      "mu": [
+        8.20076726342711,
+        3.272378516624041,
+        0.32333759590792865,
+        4.244757033248092,
+        2.819693094629156,
+        4.217391304347826
+      ],
+      "sd": [
+        4.011090689097684,
+        1.3733783163963451,
+        0.2515587947289326,
+        1.0528936524022472,
+        1.9857474020337456,
+        1.94720715413149
+      ],
+      "w": [
+        -0.6542078492318204,
+        -1.1001704861417276,
+        -0.6534832192875231,
+        0.6818748433287286,
+        -0.6697461833597514,
+        0.6374721432144684,
+        -0.16226940602216525
+      ],
+      "threshold": 0.5600293840507998,
+      "split": [
+        782,
+        259,
+        259
+      ],
+      "auc": 0.8630681818181819,
+      "brier": 0.13798776133192517,
+      "tp": 65,
+      "tn": 147,
+      "fp": 13,
+      "fn": 34,
+      "f1": 0.7344632768361582,
+      "precision": 0.8333333333333334,
+      "recall": 0.6565656565656566,
+      "allPositiveF1": 0.553072625698324,
+      "fixed": {
+        "tp": 71,
+        "tn": 139,
+        "fp": 21,
+        "fn": 28,
+        "f1": 0.743455497382199,
+        "precision": 0.7717391304347826,
+        "recall": 0.7171717171717171
+      }
+    },
+    {
+      "mu": [
+        8.193589743589744,
+        3.3089743589743588,
+        0.3158461538461536,
+        4.265000000000006,
+        2.8192307692307694,
+        4.2012820512820515
+      ],
+      "sd": [
+        3.920323107549571,
+        1.3552070423177653,
+        0.24372468057442356,
+        0.9781946348195476,
+        1.915360158426909,
+        1.9319840731508597
+      ],
+      "w": [
+        -0.6225868651330552,
+        -0.9398380532481039,
+        -0.4905950879137015,
+        0.689211345729171,
+        -0.6724670322590283,
+        0.5784124706985992,
+        -0.13563555591392362
+      ],
+      "threshold": 0.5932484964075471,
+      "split": [
+        780,
+        261,
+        259
+      ],
+      "auc": 0.888131313131313,
+      "brier": 0.1125790745488338,
+      "tp": 72,
+      "tn": 153,
+      "fp": 7,
+      "fn": 27,
+      "f1": 0.8089887640449438,
+      "precision": 0.9113924050632911,
+      "recall": 0.7272727272727273,
+      "allPositiveF1": 0.553072625698324,
+      "fixed": {
+        "tp": 76,
+        "tn": 150,
+        "fp": 10,
+        "fn": 23,
+        "f1": 0.8216216216216217,
+        "precision": 0.8837209302325582,
+        "recall": 0.7676767676767676
+      }
+    }
+  ],
+  "pooled": {
+    "tp": 364,
+    "tn": 746,
+    "fp": 56,
+    "fn": 134,
+    "f1": 0.7930283224400871,
+    "precision": 0.8666666666666667,
+    "recall": 0.7309236947791165
+  },
+  "fixed": {
+    "tp": 369,
+    "tn": 739,
+    "fp": 63,
+    "fn": 129,
+    "f1": 0.7935483870967742,
+    "precision": 0.8541666666666666,
+    "recall": 0.7409638554216867
+  }
+}
+</script>
 <script>
-const fields=[["Pages per visit",1,20,8],["Categories per visit",1,6,3],["Promotional purchase share",0,1,0.3,0.01],["Marketing activity · six-month average",0,8,4.3,0.1],["Unpaid items per quarter",0,12,3],["Service errors",0,10,4]];
+const {folds}=JSON.parse(document.querySelector('#report').textContent);
+const fields=[
+  ['Pages per visit',1,20,8],
+  ['Categories per visit',1,6,3],
+  ['Promotional purchase share',0,0.99,0.3,0.01],
+  ['Marketing activity · six-month average',0.9,6.6,4.3,0.1],
+  ['Unpaid items per quarter',0,10,3],
+  ['Service errors',0,9,4]
+];
 const form=document.querySelector('#lab');
 const inputs=fields.map(([name,min,max,value,step=1])=>{
   const label=document.createElement('label'), input=document.createElement('input'), number=document.createElement('b');
@@ -72,63 +391,48 @@ const inputs=fields.map(([name,min,max,value,step=1])=>{
   document.querySelector('#inputs').append(label);
   return input;
 });
+
+function row(target,values){
+  const tr=document.createElement('tr');
+  values.forEach((value,i)=>{
+    const cell=document.createElement(i?'td':'th');
+    if(!i)cell.scope='row';
+    if(typeof value==='boolean'){
+      cell.dataset.flag=String(value);
+      cell.textContent=value?'Flag':'Pass';
+    }else cell.textContent=value;
+    tr.append(cell);
+  });
+  target.append(tr);
+}
+folds.forEach((m,i)=>row(document.querySelector('#folds'),[
+  i+1,m.threshold.toFixed(4),m.fixed.f1.toFixed(3),m.f1.toFixed(3)
+]));
 function render(){
-  const values=inputs.map(input=>{
+  const x=inputs.map(input=>{
     input.previousElementSibling.textContent=input.value;
     return Number(input.value);
   });
-  document.querySelector('#result').textContent=calculate(values);
+  const body=document.querySelector('#scores');
+  body.replaceChildren();
+  let fixed=0,tuned=0;
+  folds.forEach((m,i)=>{
+    const z=x.reduce((s,v,j)=>s+m.w[j+1]*(v-m.mu[j])/m.sd[j],m.w[0]);
+    const p=1/(1+Math.exp(-z));
+    fixed+=Number(p>=0.5);
+    tuned+=Number(p>=m.threshold);
+    row(body,[i+1,p.toFixed(4),m.threshold.toFixed(4),p>=0.5,p>=m.threshold]);
+  });
+  document.querySelector('#result').textContent=
+    'Models flagging this profile · Fixed '+fixed+'/5 · Tuned '+tuned+'/5';
 }
-const model={
-  "mu": [
-    8.137532133676093,
-    3.2647814910025708,
-    0.31233933161953686,
-    4.269794344473011,
-    2.8766066838046274,
-    4.210796915167095
-  ],
-  "sd": [
-    3.916264296917654,
-    1.344060060349644,
-    0.24584972110659528,
-    0.9783913184926014,
-    1.9505961917834405,
-    1.9437558407694084
-  ],
-  "w": [
-    -0.6194934665097339,
-    -0.9733492769943811,
-    -0.5611457009686696,
-    0.6639174543223025,
-    -0.6189373960843175,
-    0.5355140464458956,
-    -0.15201694387998893
-  ],
-  "threshold": 0.48644262387909226,
-  "split": [
-    778,
-    261,
-    261
-  ],
-  "auc": 0.9173291925465835,
-  "brier": 0.09910220389291154,
-  "tp": 81,
-  "tn": 152,
-  "fp": 9,
-  "fn": 19,
-  "f1": 0.8526315789473684,
-  "precision": 0.9,
-  "recall": 0.81,
-  "allPositiveF1": 0.554016620498615
-}
-;
-function calculate(x){
-  const z=x.reduce((s,v,j)=>s+model.w[j+1]*(v-model.mu[j])/model.sd[j],model.w[0]);
-  const p=1/(1+Math.exp(-z));
-  return (100*p).toFixed(1)+'% model score · '+(p>=model.threshold?'Flag for review':'Below cutoff');
-}
+form.onsubmit=event=>event.preventDefault();
 form.oninput=render;
-form.onreset=()=>requestAnimationFrame(render);
+form.onreset=()=>setTimeout(render,0);
+document.querySelector('#sample').onclick=()=>{
+  form.reset();
+  inputs[0].value='6';
+  render();
+};
 render();
-</script></body></html> 
+</script></body></html>

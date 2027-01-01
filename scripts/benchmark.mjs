@@ -58,36 +58,44 @@ function evaluate(index) {
     allPositiveF1:metrics(pairs,0).f1};
   assert.equal(result.tp+result.fp+result.tn+result.fn,test.length);
   assert.deepEqual(metrics([[1,1],[0,0]],.5),{tp:1,tn:1,fp:0,fn:0,f1:1,precision:1,recall:1});
-  return result;
+  const changes={gained:0,missed:0,addedAlarms:0,avoidedAlarms:0};
+  for(const [p,y] of pairs){
+    const tuned=p>=threshold, fixed=p>=0.5;
+    if(tuned===fixed) continue;
+    if(y) changes[tuned?'gained':'missed']++;
+    else changes[tuned?'addedAlarms':'avoidedAlarms']++;
+  }
+  return {result, fixed:metrics(pairs,0.5), changes};
 }
 
-const crossCheck=process.argv.includes('--cross-check');
-const result=evaluate(0);
-const output=JSON.stringify(result,null,2)+'\n';
-if(crossCheck || process.argv.includes('--check')) {
-  assert.equal(readFileSync('docs/model.json','utf8'),output);
-  const html=readFileSync('docs/index.html','utf8');
-  const embedded=html.match(/const model\s*=\s*(\{[\s\S]*?\})\s*;/);
-  assert.ok(embedded,'Missing browser model');
-  assert.deepEqual(JSON.parse(embedded[1]),result,'Browser model differs from the fitted model');
-} else {
-  writeFileSync('docs/model.json',output);
+const runs=folds.map((_,i)=>evaluate(i));
+function pool(key) {
+  const sum=name=>runs.reduce((s,run)=>s+run[key][name],0);
+  const tp=sum('tp'), tn=sum('tn'), fp=sum('fp'), fn=sum('fn');
+  assert.equal(tp+tn+fp+fn,rows.length);
+  return {tp,tn,fp,fn,f1:2*tp/(2*tp+fp+fn),precision:tp/(tp+fp),recall:tp/(tp+fn)};
 }
-
-if(crossCheck) {
-  // Each customer is tested once. The next fold selects the threshold.
-  assert.equal(new Set(folds.flat().map(row=>row.id)).size,rows.length);
-  assert.equal(folds.flat().length,rows.length);
-  const runs=folds.map((_,i)=>i===0?result:evaluate(i));
-  const total=key=>runs.reduce((sum,run)=>sum+run[key],0);
-  const tp=total('tp'),fp=total('fp'),fn=total('fn'),tn=total('tn');
-  assert.equal(tp+fp+fn+tn,rows.length);
-  const summary={
-    folds:runs.map(({split,threshold,f1,auc,brier,tp,fp,fn,tn})=>
-      ({split,threshold,f1,auc,brier,tp,fp,fn,tn})),
-    pooled:{tp,fp,fn,tn,f1:2*tp/(2*tp+fp+fn),precision:tp/(tp+fp),recall:tp/(tp+fn)}
-  };
-  console.log(JSON.stringify(summary,null,2));
-} else {
-  console.log(output);
+const changes=Object.fromEntries(Object.keys(runs[0].changes).map(key=>[
+  key,runs.reduce((sum,run)=>sum+run.changes[key],0)
+]));
+const report={
+  changes,
+  folds:runs.map(({result,fixed})=>({...result,fixed})),
+  pooled:pool('result'),
+  fixed:pool('fixed')
+};
+assert.equal(report.fixed.tp+changes.gained-changes.missed,report.pooled.tp);
+assert.equal(report.fixed.fp+changes.addedAlarms-changes.avoidedAlarms,report.pooled.fp);
+const json=value=>JSON.stringify(value,null,2)+'\n';
+const check=process.argv.includes('--check')||process.argv.includes('--cross-check');
+const html=readFileSync('docs/index.html','utf8');
+const pattern=/<script type="application\/json" id="report">[\s\S]*?<\/script>/;
+assert.match(html,pattern);
+const block='<script type="application/json" id="report">\n'+json(report)+'</script>';
+for(const [file,data] of [['docs/model.json',runs[0].result],['docs/folds.json',report]]) {
+  if(check) assert.equal(readFileSync(file,'utf8'),json(data),file+' is stale');
+  else writeFileSync(file,json(data));
 }
+if(check) assert.equal(html.match(pattern)[0],block,'Embedded results are stale');
+else writeFileSync('docs/index.html',html.replace(pattern,block));
+process.stdout.write(json(process.argv.includes('--cross-check')?report:runs[0].result));
